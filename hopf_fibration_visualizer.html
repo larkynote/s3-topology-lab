@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ホップ束とホップリンクの厳密可視化（S³ → S²）</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050913;
+      --panel: rgba(12, 19, 34, 0.94);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --rose: #fb7185;
+      --amber: #fbbf24;
+      --violet: #a78bfa;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      background: radial-gradient(circle at 18% 8%, #101d38 0%, var(--bg) 62%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+      min-height: 100vh;
+    }
+
+    .app {
+      max-width: 1360px;
+      margin: 0 auto;
+      display: grid;
+      gap: 14px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      color: #f8fafc;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      margin: 4px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .btn {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.85);
+      color: #f8fafc;
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(148, 163, 184, 0.5);
+    }
+
+    .btn.active {
+      background: linear-gradient(135deg, #0891b2, #4f46e5);
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+
+    .view-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 980px) {
+      .view-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-head h2,
+    .card-head h3 {
+      margin: 0;
+      font-size: 0.94rem;
+      color: #f8fafc;
+    }
+
+    .card-head p {
+      margin: 3px 0 0;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.85);
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .canvas-box {
+      position: relative;
+      width: 100%;
+      height: 430px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #111d38 0%, #050811 80%);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    @media (max-width: 640px) {
+      .canvas-box {
+        height: 330px;
+      }
+    }
+
+    canvas.view-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+
+    canvas.view-canvas.grabbing {
+      cursor: grabbing;
+    }
+
+    .hud-foot {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 980px) {
+      .bottom-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    canvas#phaseCanvas {
+      display: block;
+      width: 100%;
+      height: 240px;
+      border-radius: 10px;
+      background: #070c17;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      cursor: crosshair;
+      touch-action: none;
+      user-select: none;
+    }
+
+    canvas#phaseCanvas.grabbing {
+      cursor: grabbing;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 640px) {
+      .controls-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .control-box {
+      background: rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .control-box h4 {
+      margin: 0;
+      font-size: 0.82rem;
+      color: #f8fafc;
+    }
+
+    label.slider {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 0.74rem;
+      color: #cbd5e1;
+    }
+
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .metric {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .metric .k {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .metric .v {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-top: 2px;
+    }
+
+    .toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+    }
+
+    .toggle-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="panel header">
+      <div class="title-group">
+        <h1>ホップ束とホップリンクの厳密可視化（π: S³ → S²）</h1>
+        <p>立体射影 σ: S³ \ {N} → ℝ³ におけるファイバー π⁻¹(p₁), π⁻¹(p₂) の絡み合いとクリフォード・トーラス層</p>
+      </div>
+      <div class="preset-row">
+        <button class="btn" data-preset="hopf">ホップリンク</button>
+        <button class="btn" data-preset="clifford">クリフォード・トーラス対</button>
+        <button class="btn" data-preset="nearby">近接ペア</button>
+        <button class="btn" data-preset="pole_equator">極と赤道</button>
+        <button class="btn" id="btnResetCam">視点リセット</button>
+      </div>
+    </header>
+
+    <section class="view-grid">
+      <!-- 左：底空間 S^2 -->
+      <div class="panel card">
+        <div class="card-head">
+          <div>
+            <h2>1. 底空間 S²（2次元球面）</h2>
+            <p>点 p₁（シアン）と点 p₂（ローズ）。黄色の赤道はクリフォード・トーラスに対応。</p>
+          </div>
+          <span class="badge mono">x² + y² + z² = 1</span>
+        </div>
+        <div class="canvas-box">
+          <canvas id="s2Canvas" class="view-canvas"></canvas>
+          <div class="hud-foot">
+            <span>左ドラッグ：回転 / 右・中・Shift+ドラッグ：移動 / ホイール：ズーム / ダブルクリック：リセット</span>
+            <span>● 北極 N　● 南極 S</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右：立体射影 R^3 -->
+      <div class="panel card">
+        <div class="card-head">
+          <div>
+            <h2>2. 立体射影 ℝ³（ファイバーとホップリンク）</h2>
+            <p>π⁻¹(p₁) と π⁻¹(p₂) の閉曲線（円／直線）と、トーラス族の重なり。</p>
+          </div>
+          <span class="badge mono" id="lkBadge">絡み数 Lk = 1.00</span>
+        </div>
+        <div class="canvas-box">
+          <canvas id="r3Canvas" class="view-canvas"></canvas>
+          <div class="hud-foot">
+            <span>― π⁻¹(p₁)　― π⁻¹(p₂)　― クリフォード・トーラス層</span>
+            <span>左ドラッグ：回転 / 右・中・Shift+ドラッグ：移動 / ホイール：ズーム / ダブルクリック：リセット</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bottom-grid">
+      <!-- 位相円 (z1, z2) 射影 -->
+      <div class="panel card">
+        <div class="card-head">
+          <div>
+            <h3>3. 複素平面 (z₁, z₂) への位相円射影</h3>
+            <p>ドラッグで z₁ 円（θ₁, φ₁）や z₂ 円の位相差（φ₂）を直接調整できます。</p>
+          </div>
+          <span class="badge mono">|z₁|² + |z₂|² = 1</span>
+        </div>
+        <canvas id="phaseCanvas"></canvas>
+      </div>
+
+      <!-- パラメータ・数値検証パネル -->
+      <div class="panel card">
+        <div class="card-head">
+          <div>
+            <h3>4. パラメータ操作と数値検証</h3>
+            <p>S² 上の極角 θ と方位角 φ を変更してファイバーの変形を観察。</p>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <div class="control-box">
+            <h4 style="color: var(--cyan);">点 p₁（ファイバー1）</h4>
+            <label class="slider">
+              <span class="slider-top"><span>θ₁</span><span class="mono" id="vTheta1">60°</span></span>
+              <input id="sTheta1" type="range" min="1" max="179" value="60" />
+            </label>
+            <label class="slider">
+              <span class="slider-top"><span>φ₁</span><span class="mono" id="vPhi1">0°</span></span>
+              <input id="sPhi1" type="range" min="0" max="360" value="0" />
+            </label>
+          </div>
+
+          <div class="control-box">
+            <h4 style="color: var(--rose);">点 p₂（ファイバー2）</h4>
+            <label class="slider">
+              <span class="slider-top"><span>θ₂</span><span class="mono" id="vTheta2">120°</span></span>
+              <input id="sTheta2" type="range" min="1" max="179" value="120" />
+            </label>
+            <label class="slider">
+              <span class="slider-top"><span>φ₂</span><span class="mono" id="vPhi2">180°</span></span>
+              <input id="sPhi2" type="range" min="0" max="360" value="180" />
+            </label>
+          </div>
+        </div>
+
+        <div class="toggle-row">
+          <label><input id="chkClifford" type="checkbox" checked /> クリフォード・トーラス層を表示</label>
+          <label><input id="chkAutoSpin" type="checkbox" /> 自動回転</label>
+        </div>
+
+        <div class="metrics-row mono">
+          <div class="metric">
+            <div class="k">ガウス絡み数</div>
+            <div class="v" id="mLinking">1.00</div>
+          </div>
+          <div class="metric">
+            <div class="k">球面距離 d(p₁, p₂)</div>
+            <div class="v" id="mDist">2.09 rad</div>
+          </div>
+          <div class="metric">
+            <div class="k">位相 ψ サンプル</div>
+            <div class="v" id="mPhase">0.00 rad</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // DOM参照
+      const s2Canvas = document.getElementById('s2Canvas');
+      const r3Canvas = document.getElementById('r3Canvas');
+      const phaseCanvas = document.getElementById('phaseCanvas');
+      const s2Ctx = s2Canvas.getContext('2d');
+      const r3Ctx = r3Canvas.getContext('2d');
+      const phaseCtx = phaseCanvas.getContext('2d');
+
+      const sliders = {
+        theta1: document.getElementById('sTheta1'),
+        phi1: document.getElementById('sPhi1'),
+        theta2: document.getElementById('sTheta2'),
+        phi2: document.getElementById('sPhi2')
+      };
+
+      const readouts = {
+        theta1: document.getElementById('vTheta1'),
+        phi1: document.getElementById('vPhi1'),
+        theta2: document.getElementById('vTheta2'),
+        phi2: document.getElementById('vPhi2'),
+        linking: document.getElementById('mLinking'),
+        lkBadge: document.getElementById('lkBadge'),
+        dist: document.getElementById('mDist'),
+        phase: document.getElementById('mPhase')
+      };
+
+      const chkClifford = document.getElementById('chkClifford');
+      const chkAutoSpin = document.getElementById('chkAutoSpin');
+      const btnResetCam = document.getElementById('btnResetCam');
+
+      // アプリケーション状態
+      const state = {
+        theta1: Math.PI / 3,
+        phi1: 0,
+        theta2: (2 * Math.PI) / 3,
+        phi2: Math.PI,
+        showClifford: true,
+        autoSpin: false,
+        psiSample: 0,
+        s2Rot: { x: 0.34, y: 0.56 },
+        r3Rot: { x: 0.42, y: 0.66 },
+        s2Pan: { x: 0, y: 0 },
+        r3Pan: { x: 0, y: 0 },
+        s2Zoom: 1.0,
+        r3Zoom: 1.0
+      };
+
+      const DEFAULT_CAM = {
+        s2Rot: { x: 0.34, y: 0.56 },
+        r3Rot: { x: 0.42, y: 0.66 },
+        s2Pan: { x: 0, y: 0 },
+        r3Pan: { x: 0, y: 0 },
+        s2Zoom: 1.0,
+        r3Zoom: 1.0
+      };
+
+      // (θ, φ) -> S^2 上の単位ベクトル
+      function sphToVec(theta, phi) {
+        const s = Math.sin(theta);
+        return {
+          x: s * Math.cos(phi),
+          y: Math.cos(theta),
+          z: s * Math.sin(phi)
+        };
+      }
+
+      // ホップ束ファイバー π⁻¹(θ, φ) の立体射影 σ: S³ \ {N} → ℝ³
+      // S³ 点: (z1, z2) = (cos(θ/2) e^{iψ}, sin(θ/2) e^{i(ψ+φ)})
+      // 立体射影: (x1, x2, x3) / (1 - x4)
+      function computeFiber(theta, phi, segments = 128) {
+        const half = theta * 0.5;
+        const r1 = Math.cos(half);
+        const r2 = Math.sin(half);
+        const pts4 = [];
+        const pts3 = [];
+
+        for (let i = 0; i <= segments; i++) {
+          const psi = (i / segments) * Math.PI * 2;
+          const x1 = r1 * Math.cos(psi);
+          const x2 = r1 * Math.sin(psi);
+          const x3 = r2 * Math.cos(psi + phi);
+          const x4 = r2 * Math.sin(psi + phi);
+
+          const denom = Math.max(0.08, 1 - x4);
+          const scale = 1.65 / denom;
+          pts4.push({ x1, x2, x3, x4, psi });
+          pts3.push({
+            x: x1 * scale,
+            y: x3 * scale,
+            z: x2 * scale
+          });
+        }
+        return { pts4, pts3 };
+      }
+
+      // 数値ガウス絡み数 Lk(γ1, γ2) = (1 / 4π) ∬ ((r1 - r2) · (dr1 × dr2)) / |r1 - r2|³
+      function computeGaussLinking(ptsA, ptsB) {
+        const n = Math.min(ptsA.length - 1, ptsB.length - 1);
+        let sum = 0;
+        for (let i = 0; i < n; i++) {
+          const a0 = ptsA[i], a1 = ptsA[i + 1];
+          const am = { x: (a0.x + a1.x) * 0.5, y: (a0.y + a1.y) * 0.5, z: (a0.z + a1.z) * 0.5 };
+          const da = { x: a1.x - a0.x, y: a1.y - a0.y, z: a1.z - a0.z };
+
+          for (let j = 0; j < n; j++) {
+            const b0 = ptsB[j], b1 = ptsB[j + 1];
+            const bm = { x: (b0.x + b1.x) * 0.5, y: (b0.y + b1.y) * 0.5, z: (b0.z + b1.z) * 0.5 };
+            const db = { x: b1.x - b0.x, y: b1.y - b0.y, z: b1.z - b0.z };
+
+            const rx = am.y * db.z - am.z * db.y - (bm.y * db.z - bm.z * db.y);
+            const dx = am.x - bm.x;
+            const dy = am.y - bm.y;
+            const dz = am.z - bm.z;
+
+            const cx = da.y * db.z - da.z * db.y;
+            const cy = da.z * db.x - da.x * db.z;
+            const cz = da.x * db.y - da.y * db.x;
+
+            const distSq = dx * dx + dy * dy + dz * dz + 1e-4;
+            const dist3 = Math.pow(distSq, 1.5);
+            const num = dx * cx + dy * cy + dz * cz;
+            void rx;
+            sum += num / dist3;
+          }
+        }
+        return sum / (4 * Math.PI);
+      }
+
+      // 3D回転＋平行移動＋透視投影
+      function createProjector(w, h, rot, pan, zoom, dist, scaleFactor) {
+        const cx = Math.cos(rot.x), sx = Math.sin(rot.x);
+        const cy = Math.cos(rot.y), sy = Math.sin(rot.y);
+        const scale = Math.min(w, h) * scaleFactor * zoom;
+        return (pt) => {
+          const x1 = pt.x * cy - pt.z * sy;
+          const z1 = pt.x * sy + pt.z * cy;
+          const y2 = pt.y * cx - z1 * sx;
+          const z2 = pt.y * sx + z1 * cx;
+          const persp = dist / Math.max(1.2, dist - z2);
+          return {
+            sx: w * 0.5 + pan.x + x1 * scale * persp,
+            sy: h * 0.5 + pan.y - y2 * scale * persp,
+            depth: z2,
+            persp
+          };
+        };
+      }
+
+      function resizeCanvasToParent(canvas, ctx) {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.floor(rect.width));
+        const h = Math.max(1, Math.floor(rect.height));
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w, h };
+      }
+
+      // 1. 底空間 S^2 描画
+      function renderS2(v1, v2) {
+        const { w, h } = resizeCanvasToParent(s2Canvas, s2Ctx);
+        s2Ctx.clearRect(0, 0, w, h);
+
+        const project = createProjector(w, h, state.s2Rot, state.s2Pan, state.s2Zoom, 5.6, 0.35);
+        const center = project({ x: 0, y: 0, z: 0 });
+        const rPx = Math.min(w, h) * 0.35 * state.s2Zoom * (5.6 / 5.6);
+
+        // 球体下地
+        const grad = s2Ctx.createRadialGradient(
+          center.sx - rPx * 0.3,
+          center.sy - rPx * 0.3,
+          rPx * 0.1,
+          center.sx,
+          center.sy,
+          rPx * 1.05
+        );
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+        grad.addColorStop(0.65, 'rgba(30, 41, 59, 0.25)');
+        grad.addColorStop(1, 'rgba(2, 6, 23, 0.72)');
+
+        s2Ctx.save();
+        s2Ctx.beginPath();
+        s2Ctx.arc(center.sx, center.sy, rPx, 0, Math.PI * 2);
+        s2Ctx.fillStyle = grad;
+        s2Ctx.fill();
+        s2Ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        s2Ctx.lineWidth = 1.4;
+        s2Ctx.stroke();
+        s2Ctx.restore();
+
+        // 緯線・経線
+        s2Ctx.save();
+        s2Ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        s2Ctx.lineWidth = 1;
+        for (let i = 1; i < 6; i++) {
+          const th = (i / 6) * Math.PI;
+          s2Ctx.beginPath();
+          for (let j = 0; j <= 48; j++) {
+            const p = project(sphToVec(th, (j / 48) * Math.PI * 2));
+            if (j === 0) s2Ctx.moveTo(p.sx, p.sy);
+            else s2Ctx.lineTo(p.sx, p.sy);
+          }
+          s2Ctx.stroke();
+        }
+        for (let j = 0; j < 8; j++) {
+          const ph = (j / 8) * Math.PI * 2;
+          s2Ctx.beginPath();
+          for (let i = 0; i <= 36; i++) {
+            const p = project(sphToVec((i / 36) * Math.PI, ph));
+            if (i === 0) s2Ctx.moveTo(p.sx, p.sy);
+            else s2Ctx.lineTo(p.sx, p.sy);
+          }
+          s2Ctx.stroke();
+        }
+        s2Ctx.restore();
+
+        // 赤道（クリフォード・トーラス対応）
+        s2Ctx.save();
+        s2Ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+        s2Ctx.lineWidth = 2.2;
+        s2Ctx.beginPath();
+        for (let j = 0; j <= 72; j++) {
+          const p = project(sphToVec(Math.PI * 0.5, (j / 72) * Math.PI * 2));
+          if (j === 0) s2Ctx.moveTo(p.sx, p.sy);
+          else s2Ctx.lineTo(p.sx, p.sy);
+        }
+        s2Ctx.stroke();
+        s2Ctx.restore();
+
+        // 北極・南極
+        const north = project({ x: 0, y: 1, z: 0 });
+        const south = project({ x: 0, y: -1, z: 0 });
+        [
+          { pt: north, label: 'N', color: '#e2e8f0' },
+          { pt: south, label: 'S', color: '#94a3b8' }
+        ].forEach((item) => {
+          s2Ctx.save();
+          s2Ctx.beginPath();
+          s2Ctx.arc(item.pt.sx, item.pt.sy, 3.8, 0, Math.PI * 2);
+          s2Ctx.fillStyle = item.color;
+          s2Ctx.fill();
+          s2Ctx.font = 'bold 11px sans-serif';
+          s2Ctx.fillText(item.label, item.pt.sx + 6, item.pt.sy + 4);
+          s2Ctx.restore();
+        });
+
+        // p1, p2 マーカー
+        const markers = [
+          { v: v1, color: '#22d3ee', label: 'p₁' },
+          { v: v2, color: '#fb7185', label: 'p₂' }
+        ];
+        markers.sort((a, b) => project(a.v).depth - project(b.v).depth);
+        markers.forEach((m) => {
+          const p = project(m.v);
+          s2Ctx.save();
+          s2Ctx.shadowColor = m.color;
+          s2Ctx.shadowBlur = 12;
+          s2Ctx.beginPath();
+          s2Ctx.arc(p.sx, p.sy, 7.2, 0, Math.PI * 2);
+          s2Ctx.fillStyle = m.color;
+          s2Ctx.fill();
+          s2Ctx.lineWidth = 2;
+          s2Ctx.strokeStyle = '#0f172a';
+          s2Ctx.stroke();
+          s2Ctx.shadowBlur = 0;
+          s2Ctx.font = 'bold 13px sans-serif';
+          s2Ctx.fillStyle = '#f8fafc';
+          s2Ctx.fillText(m.label, p.sx + 10, p.sy - 6);
+          s2Ctx.restore();
+        });
+      }
+
+      // 2. 立体射影 R^3 描画
+      function renderR3(fib1, fib2) {
+        const { w, h } = resizeCanvasToParent(r3Canvas, r3Ctx);
+        r3Ctx.clearRect(0, 0, w, h);
+
+        const project = createProjector(w, h, state.r3Rot, state.r3Pan, state.r3Zoom, 11.5, 0.22);
+
+        // クリフォード・トーラス層（θ = π/2 のファイバー族）
+        if (state.showClifford) {
+          r3Ctx.save();
+          r3Ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
+          r3Ctx.lineWidth = 1.1;
+          for (let k = 0; k < 12; k++) {
+            const phi = (k / 12) * Math.PI * 2;
+            const layer = computeFiber(Math.PI * 0.5, phi, 72).pts3;
+            r3Ctx.beginPath();
+            layer.forEach((pt, idx) => {
+              const p = project(pt);
+              if (idx === 0) r3Ctx.moveTo(p.sx, p.sy);
+              else r3Ctx.lineTo(p.sx, p.sy);
+            });
+            r3Ctx.stroke();
+          }
+          r3Ctx.restore();
+        }
+
+        // 奥行き順で2本のファイバーを描画
+        const drawFiberCurve = (pts3, color, width) => {
+          r3Ctx.save();
+          r3Ctx.shadowColor = color;
+          r3Ctx.shadowBlur = 10;
+          r3Ctx.strokeStyle = color;
+          r3Ctx.lineWidth = width;
+          r3Ctx.lineJoin = 'round';
+          r3Ctx.beginPath();
+          pts3.forEach((pt, idx) => {
+            const p = project(pt);
+            if (idx === 0) r3Ctx.moveTo(p.sx, p.sy);
+            else r3Ctx.lineTo(p.sx, p.sy);
+          });
+          r3Ctx.stroke();
+
+          // 向きを示す矢印マーカー
+          const midIdx = Math.floor(pts3.length * 0.25);
+          const a = project(pts3[midIdx]);
+          const b = project(pts3[midIdx + 2]);
+          const ang = Math.atan2(b.sy - a.sy, b.sx - a.sx);
+          r3Ctx.shadowBlur = 0;
+          r3Ctx.fillStyle = '#f8fafc';
+          r3Ctx.beginPath();
+          r3Ctx.moveTo(a.sx + Math.cos(ang) * 7, a.sy + Math.sin(ang) * 7);
+          r3Ctx.lineTo(a.sx + Math.cos(ang + 2.4) * 6, a.sy + Math.sin(ang + 2.4) * 6);
+          r3Ctx.lineTo(a.sx + Math.cos(ang - 2.4) * 6, a.sy + Math.sin(ang - 2.4) * 6);
+          r3Ctx.closePath();
+          r3Ctx.fill();
+          r3Ctx.restore();
+        };
+
+        const avgDepth1 = fib1.pts3.reduce((acc, p) => acc + project(p).depth, 0) / fib1.pts3.length;
+        const avgDepth2 = fib2.pts3.reduce((acc, p) => acc + project(p).depth, 0) / fib2.pts3.length;
+
+        if (avgDepth1 < avgDepth2) {
+          drawFiberCurve(fib1.pts3, '#22d3ee', 3.4);
+          drawFiberCurve(fib2.pts3, '#fb7185', 3.4);
+        } else {
+          drawFiberCurve(fib2.pts3, '#fb7185', 3.4);
+          drawFiberCurve(fib1.pts3, '#22d3ee', 3.4);
+        }
+      }
+
+      // 3. 複素平面 (z1, z2) 位相円プロット
+      const phasePanels = [];
+
+      function renderPhase(fib1, fib2) {
+        const { w, h } = resizeCanvasToParent(phaseCanvas, phaseCtx);
+        phaseCtx.clearRect(0, 0, w, h);
+
+        const r = Math.min(w * 0.2, h * 0.34);
+        phasePanels.length = 0;
+        phasePanels.push(
+          { id: 'z1', cx: w * 0.26, cy: h * 0.56, r, title: 'z₁ 平面（θ₁, φ₁）' },
+          { id: 'z2', cx: w * 0.74, cy: h * 0.56, r, title: 'z₂ 平面（θ₂, φ₂）' }
+        );
+
+        const drawCirclePanel = (panel, fib, color, theta, phi) => {
+          const { cx, cy, r: rad } = panel;
+          phaseCtx.save();
+          phaseCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+          phaseCtx.lineWidth = 1.2;
+          phaseCtx.beginPath();
+          phaseCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+          phaseCtx.stroke();
+
+          // 軸
+          phaseCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+          phaseCtx.beginPath();
+          phaseCtx.moveTo(cx - rad - 8, cy);
+          phaseCtx.lineTo(cx + rad + 8, cy);
+          phaseCtx.moveTo(cx, cy - rad - 8);
+          phaseCtx.lineTo(cx, cy + rad + 8);
+          phaseCtx.stroke();
+
+          // ファイバー軌跡
+          phaseCtx.strokeStyle = color;
+          phaseCtx.lineWidth = 2.2;
+          phaseCtx.beginPath();
+          fib.pts4.forEach((p, idx) => {
+            const x = cx + p.x1 * rad;
+            const y = cy - p.x2 * rad;
+            if (idx === 0) phaseCtx.moveTo(x, y);
+            else phaseCtx.lineTo(x, y);
+          });
+          phaseCtx.stroke();
+
+          // サンプル点
+          const half = theta * 0.5;
+          const amp = panel.id === 'z1' ? Math.cos(half) : Math.sin(half);
+          const ang = state.psiSample + (panel.id === 'z2' ? phi : 0);
+          const px = cx + amp * Math.cos(ang) * rad;
+          const py = cy - amp * Math.sin(ang) * rad;
+
+          phaseCtx.beginPath();
+          phaseCtx.arc(px, py, 5.2, 0, Math.PI * 2);
+          phaseCtx.fillStyle = '#f8fafc';
+          phaseCtx.fill();
+          phaseCtx.lineWidth = 2;
+          phaseCtx.strokeStyle = color;
+          phaseCtx.stroke();
+
+          phaseCtx.font = 'bold 12px sans-serif';
+          phaseCtx.fillStyle = '#e2e8f0';
+          phaseCtx.textAlign = 'center';
+          phaseCtx.fillText(panel.title, cx, 22);
+          phaseCtx.restore();
+        };
+
+        drawCirclePanel(phasePanels[0], fib1, '#22d3ee', state.theta1, state.phi1);
+        drawCirclePanel(phasePanels[1], fib2, '#fb7185', state.theta2, state.phi2);
+      }
+
+      // カメラ操作（回転・パン・ズーム・ダブルクリックリセット）
+      function attachOrbit(canvas, rotObj, panObj, zoomKey) {
+        let dragMode = null;
+        let activePointerId = null;
+        let lx = 0, ly = 0;
+
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        canvas.addEventListener('pointerdown', (e) => {
+          if (activePointerId !== null) return;
+          if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+          activePointerId = e.pointerId;
+          dragMode = (e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey)) ? 'pan' : 'rotate';
+          lx = e.clientX;
+          ly = e.clientY;
+          canvas.classList.add('grabbing');
+          try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+          if (e.pointerId !== activePointerId || !dragMode) return;
+          const dx = e.clientX - lx;
+          const dy = e.clientY - ly;
+          lx = e.clientX;
+          ly = e.clientY;
+          if (dragMode === 'pan') {
+            panObj.x += dx;
+            panObj.y += dy;
+          } else {
+            rotObj.y += dx * 0.01;
+            rotObj.x = Math.max(-1.45, Math.min(1.45, rotObj.x + dy * 0.01));
+          }
+          updateAll();
+        });
+
+        const stop = (e) => {
+          if (e.pointerId !== activePointerId) return;
+          dragMode = null;
+          activePointerId = null;
+          canvas.classList.remove('grabbing');
+          try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+        canvas.addEventListener('pointerup', stop);
+        canvas.addEventListener('pointercancel', stop);
+
+        canvas.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          state[zoomKey] = Math.max(0.55, Math.min(2.3, state[zoomKey] - e.deltaY * 0.0009));
+          updateAll();
+        }, { passive: false });
+
+        canvas.addEventListener('dblclick', () => {
+          resetCamera();
+        });
+      }
+
+      // 位相円インタラクション
+      function attachPhaseInteraction() {
+        let activePointerId = null;
+        let targetId = null;
+
+        const applyFromPoint = (clientX, clientY) => {
+          if (!phasePanels.length) return;
+          const rect = phaseCanvas.getBoundingClientRect();
+          const x = clientX - rect.left;
+          const y = clientY - rect.top;
+
+          let panel = phasePanels.find((p) => p.id === targetId);
+          if (!panel) {
+            panel = phasePanels.reduce((best, cur) =>
+              Math.hypot(x - cur.cx, y - cur.cy) < Math.hypot(x - best.cx, y - best.cy) ? cur : best
+            );
+            targetId = panel.id;
+          }
+
+          const angle = (Math.atan2(-(y - panel.cy), x - panel.cx) + Math.PI * 2) % (Math.PI * 2);
+          if (panel.id === 'z1') {
+            const rNorm = Math.max(0.04, Math.min(0.99, Math.hypot(x - panel.cx, y - panel.cy) / panel.r));
+            state.theta1 = Math.max(0.02, Math.min(Math.PI - 0.02, 2 * Math.acos(rNorm)));
+            state.phi1 = angle;
+          } else {
+            state.phi2 = angle;
+          }
+          syncSlidersFromState();
+          updateAll();
+        };
+
+        phaseCanvas.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || activePointerId !== null) return;
+          activePointerId = e.pointerId;
+          targetId = null;
+          phaseCanvas.classList.add('grabbing');
+          try { phaseCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+          applyFromPoint(e.clientX, e.clientY);
+        });
+
+        phaseCanvas.addEventListener('pointermove', (e) => {
+          if (e.pointerId !== activePointerId) return;
+          applyFromPoint(e.clientX, e.clientY);
+        });
+
+        const stop = (e) => {
+          if (e.pointerId !== activePointerId) return;
+          activePointerId = null;
+          targetId = null;
+          phaseCanvas.classList.remove('grabbing');
+          try { phaseCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+        phaseCanvas.addEventListener('pointerup', stop);
+        phaseCanvas.addEventListener('pointercancel', stop);
+      }
+
+      function syncSlidersFromState() {
+        sliders.theta1.value = String(Math.round((state.theta1 * 180) / Math.PI));
+        sliders.phi1.value = String(Math.round((state.phi1 * 180) / Math.PI) % 360);
+        sliders.theta2.value = String(Math.round((state.theta2 * 180) / Math.PI));
+        sliders.phi2.value = String(Math.round((state.phi2 * 180) / Math.PI) % 360);
+      }
+
+      function resetCamera() {
+        state.s2Rot = { ...DEFAULT_CAM.s2Rot };
+        state.r3Rot = { ...DEFAULT_CAM.r3Rot };
+        state.s2Pan = { ...DEFAULT_CAM.s2Pan };
+        state.r3Pan = { ...DEFAULT_CAM.r3Pan };
+        state.s2Zoom = DEFAULT_CAM.s2Zoom;
+        state.r3Zoom = DEFAULT_CAM.r3Zoom;
+        updateAll();
+      }
+
+      function updateAll() {
+        const v1 = sphToVec(state.theta1, state.phi1);
+        const v2 = sphToVec(state.theta2, state.phi2);
+
+        const fib1 = computeFiber(state.theta1, state.phi1, 110);
+        const fib2 = computeFiber(state.theta2, state.phi2, 110);
+
+        renderS2(v1, v2);
+        renderR3(fib1, fib2);
+        renderPhase(fib1, fib2);
+
+        // 数値検証表示
+        const dot = Math.max(-1, Math.min(1, v1.x * v2.x + v1.y * v2.y + v1.z * v2.z));
+        const dist = Math.acos(dot);
+        const lk = computeGaussLinking(fib1.pts3.slice(0, 65), fib2.pts3.slice(0, 65));
+
+        readouts.theta1.textContent = `${Math.round((state.theta1 * 180) / Math.PI)}°`;
+        readouts.phi1.textContent = `${Math.round((state.phi1 * 180) / Math.PI) % 360}°`;
+        readouts.theta2.textContent = `${Math.round((state.theta2 * 180) / Math.PI)}°`;
+        readouts.phi2.textContent = `${Math.round((state.phi2 * 180) / Math.PI) % 360}°`;
+        readouts.dist.textContent = `${dist.toFixed(2)} rad`;
+        readouts.phase.textContent = `${state.psiSample.toFixed(2)} rad`;
+        readouts.linking.textContent = lk.toFixed(2);
+        readouts.lkBadge.textContent = `絡み数 Lk ≈ ${lk.toFixed(2)}`;
+      }
+
+      // イベントバインド
+      Object.entries(sliders).forEach(([key, el]) => {
+        el.addEventListener('input', () => {
+          state[key] = (parseFloat(el.value) * Math.PI) / 180;
+          updateAll();
+        });
+      });
+
+      chkClifford.addEventListener('change', () => {
+        state.showClifford = chkClifford.checked;
+        updateAll();
+      });
+
+      chkAutoSpin.addEventListener('change', () => {
+        state.autoSpin = chkAutoSpin.checked;
+      });
+
+      btnResetCam.addEventListener('click', resetCamera);
+
+      document.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pr = btn.dataset.preset;
+          if (pr === 'hopf') {
+            state.theta1 = Math.PI / 3; state.phi1 = 0;
+            state.theta2 = (2 * Math.PI) / 3; state.phi2 = Math.PI;
+          } else if (pr === 'clifford') {
+            state.theta1 = Math.PI / 2; state.phi1 = 0.4;
+            state.theta2 = Math.PI / 2; state.phi2 = 2.4;
+          } else if (pr === 'nearby') {
+            state.theta1 = Math.PI / 2 - 0.16; state.phi1 = 0.3;
+            state.theta2 = Math.PI / 2 + 0.16; state.phi2 = 0.7;
+          } else if (pr === 'pole_equator') {
+            state.theta1 = 0.08; state.phi1 = 0;
+            state.theta2 = Math.PI / 2; state.phi2 = Math.PI / 2;
+          }
+          syncSlidersFromState();
+          updateAll();
+        });
+      });
+
+      window.addEventListener('resize', updateAll);
+
+      attachOrbit(s2Canvas, state.s2Rot, state.s2Pan, 's2Zoom');
+      attachOrbit(r3Canvas, state.r3Rot, state.r3Pan, 'r3Zoom');
+      attachPhaseInteraction();
+
+      // アニメーションループ（自動回転・位相サンプル進行）
+      let lastTime = performance.now();
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        state.psiSample = (state.psiSample + dt * 0.8) % (Math.PI * 2);
+
+        if (state.autoSpin) {
+          state.s2Rot.y += dt * 0.35;
+          state.r3Rot.y += dt * 0.45;
+          updateAll();
+        } else {
+          renderPhase(
+            computeFiber(state.theta1, state.phi1, 110),
+            computeFiber(state.theta2, state.phi2, 110)
+          );
+          readouts.phase.textContent = `${state.psiSample.toFixed(2)} rad`;
+        }
+        requestAnimationFrame(tick);
+      }
+
+      syncSlidersFromState();
+      updateAll();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

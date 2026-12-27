@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2つの3次元球体の貼り合わせによる S³ 可視化</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050914;
+      --panel: rgba(12, 20, 38, 0.94);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --cyan: #38bdf8;
+      --red: #f43f5e;
+      --gold: #facc15;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      background: radial-gradient(circle at 20% 10%, #132242 0%, var(--bg) 62%);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+      min-height: 100vh;
+    }
+
+    .app {
+      max-width: 1360px;
+      margin: 0 auto;
+      display: grid;
+      gap: 14px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.22rem;
+      color: #f8fafc;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      margin: 4px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 6px;
+    }
+
+    .pill {
+      font-size: 0.72rem;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: rgba(15, 23, 42, 0.75);
+    }
+
+    .pill.blue { color: #93c5fd; border-color: rgba(59, 130, 246, 0.45); background: rgba(37, 99, 235, 0.16); }
+    .pill.red { color: #fda4af; border-color: rgba(244, 63, 94, 0.45); background: rgba(225, 29, 72, 0.16); }
+    .pill.gold { color: #fde047; border-color: rgba(250, 204, 21, 0.45); background: rgba(202, 138, 4, 0.16); }
+
+    .mode-switch {
+      display: flex;
+      gap: 6px;
+      background: rgba(2, 6, 23, 0.78);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      border: none;
+      border-radius: 7px;
+      padding: 8px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--muted);
+      background: transparent;
+      transition: all 0.16s ease;
+    }
+
+    .mode-btn.active {
+      color: #0b1120;
+      background: linear-gradient(135deg, #60a5fa, #facc15);
+      box-shadow: 0 2px 12px rgba(96, 165, 250, 0.35);
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 348px;
+      gap: 14px;
+    }
+
+    @media (max-width: 980px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .viewport-panel {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 560px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: radial-gradient(circle at 50% 45%, #162442 0%, #050913 78%);
+    }
+
+    @media (max-width: 640px) {
+      .canvas-wrap {
+        height: 410px;
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+
+    canvas.grabbing {
+      cursor: grabbing;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hud-pill {
+      background: rgba(2, 6, 23, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.76rem;
+      backdrop-filter: blur(4px);
+    }
+
+    .hud-bottom {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      font-size: 0.73rem;
+      color: #e2e8f0;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .sidebar {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-box {
+      background: rgba(2, 6, 23, 0.58);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .section-box h2 {
+      margin: 0;
+      font-size: 0.86rem;
+      color: #f8fafc;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .region-badge {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-align: center;
+      border: 1px solid transparent;
+    }
+
+    .region-b1 {
+      color: #93c5fd;
+      background: rgba(37, 99, 235, 0.22);
+      border-color: rgba(59, 130, 246, 0.55);
+    }
+
+    .region-s2 {
+      color: #fde047;
+      background: rgba(202, 138, 4, 0.24);
+      border-color: rgba(250, 204, 21, 0.65);
+    }
+
+    .region-b2 {
+      color: #fda4af;
+      background: rgba(225, 29, 72, 0.22);
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .coord-cell {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 7px;
+      padding: 6px 8px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      flex: 1;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      background: rgba(51, 65, 85, 0.98);
+    }
+
+    .btn.primary {
+      background: linear-gradient(135deg, #2563eb, #0891b2);
+      border-color: rgba(96, 165, 250, 0.55);
+    }
+
+    .slider-label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .num-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .num-input {
+      width: 60px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 6px;
+      color: #f8fafc;
+      padding: 4px 6px;
+      font-size: 0.78rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      text-align: right;
+    }
+
+    .num-input:focus {
+      outline: none;
+      border-color: #60a5fa;
+      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
+    }
+
+    .num-input.gold:focus {
+      border-color: #facc15;
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.2);
+    }
+
+    .unit {
+      font-size: 0.72rem;
+      color: var(--muted);
+      min-width: 12px;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      width: 100%;
+      accent-color: #60a5fa;
+      cursor: pointer;
+    }
+
+    input[type="range"].gold {
+      accent-color: #facc15;
+    }
+
+    .explain {
+      margin: 0;
+      font-size: 0.77rem;
+      line-height: 1.56;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="panel header">
+      <div class="title-group">
+        <div class="legend-row">
+          <span class="pill blue">B₁³（青：内側 / x₄ ≥ 0）</span>
+          <span class="pill gold">境界 S²（黄：r = 1 / x₄ = 0）</span>
+          <span class="pill red">B₂³（赤：外側〜∞ / x₄ ≤ 0）</span>
+        </div>
+        <h1>2つの3次元球体の貼り合わせによる 3次元球面 S³</h1>
+        <p>S³ = B₁³ ∪_{S²} B₂³ の並列貼り合わせと立体射影 σ: S³ \ {S} → ℝ³（x₄ = 0 二分探索分割）</p>
+      </div>
+      <div class="mode-switch" role="tablist">
+        <button id="btnParallel" class="mode-btn active" role="tab" aria-selected="true">並列貼り合わせモード</button>
+        <button id="btnStereo" class="mode-btn" role="tab" aria-selected="false">立体射影モード（内外）</button>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <section class="panel viewport-panel">
+        <div class="canvas-wrap">
+          <canvas id="sceneCanvas"></canvas>
+          <div class="hud-top">
+            <div id="modeHud" class="hud-pill">
+              <strong style="color:#93c5fd;">並列モード：</strong>B₁³（青）と B₂³（赤）の境界 S² 上の同一点を対応線で接続
+            </div>
+            <div id="phaseHud" class="hud-pill mono">t = 0.00 rad</div>
+          </div>
+          <div class="hud-bottom">
+            <span>左ドラッグ: 回転 / 右・中・Shift+ドラッグ: 移動 / ホイール・ピンチ: ズーム / ダブルクリック: リセット</span>
+            <span>白い点 = S³ 上の大円を周回する旅人</span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel sidebar">
+        <div class="section-box">
+          <h2>
+            <span>旅人（S³ 大円・測地線）</span>
+            <span id="speedLabel" class="mono" style="color:#93c5fd;">1.0×</span>
+          </h2>
+          <div id="regionBox" class="region-badge region-b1">現在地: B₁³（内側 / x₄ &gt; 0）</div>
+          <div class="telemetry mono">
+            <div class="coord-cell"><span style="color:#94a3b8;">x₁</span><span id="cx1">0.000</span></div>
+            <div class="coord-cell"><span style="color:#94a3b8;">x₂</span><span id="cx2">0.000</span></div>
+            <div class="coord-cell"><span style="color:#94a3b8;">x₃</span><span id="cx3">0.000</span></div>
+            <div class="coord-cell"><span style="color:#fde047;">x₄</span><span id="cx4">1.000</span></div>
+          </div>
+          <div class="btn-row">
+            <button id="btnPlay" class="btn primary">一時停止</button>
+            <button id="btnResetTraveler" class="btn">中心へ戻す</button>
+          </div>
+          <div class="slider-label">
+            <div class="slider-head"><span>移動速度</span><span class="mono" id="speedReadout">0.80 rad/s</span></div>
+            <div class="control-row">
+              <input id="speedSlider" type="range" min="0.1" max="2.5" step="0.1" value="1.0" />
+              <div class="num-input-wrap">
+                <input id="speedInput" class="num-input" type="number" min="0.1" max="2.5" step="0.1" value="1.0" aria-label="移動速度の数値入力" />
+                <span class="unit">×</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h2>
+            <span>大円平面・角度設定</span>
+            <span class="mono" style="font-size:0.73rem; color:#93c5fd;">測地線</span>
+          </h2>
+          <div class="slider-label">
+            <div class="slider-head"><span>大円平面の傾き α</span><span class="mono" id="alphaVal">90°</span></div>
+            <div class="control-row">
+              <input id="alphaSlider" type="range" min="0" max="180" step="1" value="90" />
+              <div class="num-input-wrap">
+                <input id="alphaInput" class="num-input" type="number" min="0" max="180" step="1" value="90" aria-label="大円平面の傾き α の数値入力" />
+                <span class="unit">°</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h2>
+            <span>境界 S² 上の同一視点（θ, φ）</span>
+            <span class="mono" style="font-size:0.73rem; color:#fde047;">∂B₁³ ≅ ∂B₂³</span>
+          </h2>
+          <div class="slider-label">
+            <div class="slider-head"><span>極角 θ</span><span class="mono" id="thetaVal" style="color:#fde047;">60°</span></div>
+            <div class="control-row">
+              <input id="thetaSlider" class="gold" type="range" min="5" max="175" step="1" value="60" />
+              <div class="num-input-wrap">
+                <input id="thetaInput" class="num-input gold" type="number" min="5" max="175" step="1" value="60" aria-label="極角 θ の数値入力" />
+                <span class="unit">°</span>
+              </div>
+            </div>
+          </div>
+          <div class="slider-label">
+            <div class="slider-head"><span>方位角 φ</span><span class="mono" id="phiVal" style="color:#fde047;">35°</span></div>
+            <div class="control-row">
+              <input id="phiSlider" class="gold" type="range" min="0" max="360" step="1" value="35" />
+              <div class="num-input-wrap">
+                <input id="phiInput" class="num-input gold" type="number" min="0" max="360" step="1" value="35" aria-label="方位角 φ の数値入力" />
+                <span class="unit">°</span>
+              </div>
+            </div>
+          </div>
+          <div class="mono" style="font-size:0.73rem; color:#cbd5e1;" id="boundaryCoord">u = (0.71, 0.50, 0.50)</div>
+        </div>
+
+        <div class="section-box">
+          <h2>色分けと分割の保証</h2>
+          <p class="explain">
+            立体射影モードでは、大円パラメータ <strong>t</strong> を <strong>x₄ = 0（単位球面 r = 1）</strong> の符号反転点で二分探索分割しています。直径全体が途切れず青（<strong>B₁³</strong>）になり、外側が赤（<strong>B₂³</strong>）になります。
+          </p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('sceneCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const btnParallel = document.getElementById('btnParallel');
+      const btnStereo = document.getElementById('btnStereo');
+      const btnPlay = document.getElementById('btnPlay');
+      const btnResetTraveler = document.getElementById('btnResetTraveler');
+
+      const speedSlider = document.getElementById('speedSlider');
+      const speedInput = document.getElementById('speedInput');
+      const alphaSlider = document.getElementById('alphaSlider');
+      const alphaInput = document.getElementById('alphaInput');
+      const thetaSlider = document.getElementById('thetaSlider');
+      const thetaInput = document.getElementById('thetaInput');
+      const phiSlider = document.getElementById('phiSlider');
+      const phiInput = document.getElementById('phiInput');
+
+      const modeHud = document.getElementById('modeHud');
+      const phaseHud = document.getElementById('phaseHud');
+      const speedLabel = document.getElementById('speedLabel');
+      const speedReadout = document.getElementById('speedReadout');
+      const alphaVal = document.getElementById('alphaVal');
+      const thetaVal = document.getElementById('thetaVal');
+      const phiVal = document.getElementById('phiVal');
+      const boundaryCoord = document.getElementById('boundaryCoord');
+      const regionBox = document.getElementById('regionBox');
+      const cx1 = document.getElementById('cx1');
+      const cx2 = document.getElementById('cx2');
+      const cx3 = document.getElementById('cx3');
+      const cx4 = document.getElementById('cx4');
+
+      const state = {
+        mode: 'parallel', // 'parallel' | 'stereo'
+        playing: true,
+        speed: 1.0,
+        t: 0.45,
+        alphaDeg: 90,
+        thetaDeg: 60,
+        phiDeg: 35,
+        rotX: 0.34,
+        rotY: -0.45,
+        panX: 0,
+        panY: 0,
+        zoom: 1.0
+      };
+
+      function getUnitVector(thetaDeg, phiDeg) {
+        const th = (thetaDeg * Math.PI) / 180;
+        const ph = (phiDeg * Math.PI) / 180;
+        const s = Math.sin(th);
+        return {
+          x: s * Math.cos(ph),
+          y: Math.cos(th),
+          z: s * Math.sin(ph)
+        };
+      }
+
+      // S^3 上の大円（測地線）: 基底 e1 = (u, 0), e2 = (v * cos α, sin α)
+      function getGreatCircleBasis(u) {
+        const ref = Math.abs(u.y) < 0.85 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+        const dot = ref.x * u.x + ref.y * u.y + ref.z * u.z;
+        let vx = ref.x - dot * u.x;
+        let vy = ref.y - dot * u.y;
+        let vz = ref.z - dot * u.z;
+        const len = Math.hypot(vx, vy, vz) || 1;
+        vx /= len; vy /= len; vz /= len;
+        return { x: vx, y: vy, z: vz };
+      }
+
+      function evalGreatCircle4D(t, u) {
+        const v = getGreatCircleBasis(u);
+        const alpha = (state.alphaDeg * Math.PI) / 180;
+        const cA = Math.cos(alpha);
+        const sA = Math.sin(alpha);
+        const ct = Math.cos(t);
+        const st = Math.sin(t);
+
+        const x1 = ct * u.x + st * v.x * cA;
+        const x2 = ct * u.y + st * v.y * cA;
+        const x3 = ct * u.z + st * v.z * cA;
+        const x4 = st * sA;
+        return { x1, x2, x3, x4 };
+      }
+
+      // 二分探索で x4 = 0（単位球面 r = 1）の交点パラメータ t を厳密化
+      function findBoundaryRoot(tA, tB, u) {
+        let lo = tA;
+        let hi = tB;
+        let fLo = evalGreatCircle4D(lo, u).x4;
+        for (let i = 0; i < 28; i++) {
+          const mid = 0.5 * (lo + hi);
+          const fMid = evalGreatCircle4D(mid, u).x4;
+          if ((fLo <= 0 && fMid <= 0) || (fLo >= 0 && fMid >= 0)) {
+            lo = mid;
+            fLo = fMid;
+          } else {
+            hi = mid;
+          }
+        }
+        return 0.5 * (lo + hi);
+      }
+
+      // S = (0,0,0,-1) を ∞ とし、x4 >= 0 (B1^3) を内側 r <= 1、x4 < 0 (B2^3) を外側 r > 1 に写す
+      function stereoMap(q, sphereR) {
+        const denom = Math.max(0.06, 1 + q.x4);
+        const s = sphereR / denom;
+        return {
+          x: q.x1 * s,
+          y: q.x2 * s,
+          z: q.x3 * s
+        };
+      }
+
+      function createProjector(w, h) {
+        const cosX = Math.cos(state.rotX);
+        const sinX = Math.sin(state.rotX);
+        const cosY = Math.cos(state.rotY);
+        const sinY = Math.sin(state.rotY);
+        const baseScale = Math.min(w, h) * 0.24 * state.zoom;
+        const cameraDist = 8.0;
+
+        return (x, y, z) => {
+          const x1 = x * cosY - z * sinY;
+          const z1 = x * sinY + z * cosY;
+          const y2 = y * cosX - z1 * sinX;
+          const z2 = y * sinX + z1 * cosX;
+          const persp = cameraDist / Math.max(1.2, cameraDist - z2);
+          return {
+            sx: w * 0.5 + state.panX + x1 * baseScale * persp,
+            sy: h * 0.5 + state.panY - y2 * baseScale * persp,
+            depth: z2,
+            persp
+          };
+        };
+      }
+
+      function drawWireSphere(project, cx, cy, cz, r, color, alpha, latCount = 5, lonCount = 10) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 1.05;
+        for (let i = 1; i < latCount; i++) {
+          const lat = (i / latCount) * Math.PI;
+          const ry = Math.cos(lat) * r;
+          const rr = Math.sin(lat) * r;
+          ctx.beginPath();
+          for (let j = 0; j <= 48; j++) {
+            const lon = (j / 48) * Math.PI * 2;
+            const p = project(cx + rr * Math.cos(lon), cy + ry, cz + rr * Math.sin(lon));
+            if (j === 0) ctx.moveTo(p.sx, p.sy);
+            else ctx.lineTo(p.sx, p.sy);
+          }
+          ctx.stroke();
+        }
+        for (let j = 0; j < lonCount; j++) {
+          const lon = (j / lonCount) * Math.PI * 2;
+          ctx.beginPath();
+          for (let i = 0; i <= 36; i++) {
+            const lat = (i / 36) * Math.PI;
+            const p = project(
+              cx + r * Math.sin(lat) * Math.cos(lon),
+              cy + r * Math.cos(lat),
+              cz + r * Math.sin(lat) * Math.sin(lon)
+            );
+            if (i === 0) ctx.moveTo(p.sx, p.sy);
+            else ctx.lineTo(p.sx, p.sy);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawFilledSphere(project, cx, cy, cz, r, innerGrad, outerGrad, strokeColor) {
+        const c = project(cx, cy, cz);
+        const edge = project(cx + r, cy, cz);
+        const screenR = Math.max(10, Math.hypot(edge.sx - c.sx, edge.sy - c.sy));
+        const grad = ctx.createRadialGradient(
+          c.sx - screenR * 0.28,
+          c.sy - screenR * 0.28,
+          screenR * 0.08,
+          c.sx,
+          c.sy,
+          screenR
+        );
+        grad.addColorStop(0, innerGrad);
+        grad.addColorStop(1, outerGrad);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.sx, c.sy, screenR, 0, Math.PI * 2);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawDot(project, x, y, z, radius, fill, glow) {
+        const p = project(x, y, z);
+        ctx.save();
+        if (glow) {
+          ctx.shadowColor = glow;
+          ctx.shadowBlur = 14;
+        }
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, Math.max(2.6, radius * p.persp), 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.restore();
+        return p;
+      }
+
+      function drawLabel(project, x, y, z, text, color, offsetY = -14) {
+        const p = project(x, y, z);
+        ctx.save();
+        ctx.font = 'bold 12px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'center';
+        const w = ctx.measureText(text).width + 10;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+        ctx.fillRect(p.sx - w / 2, p.sy + offsetY - 12, w, 18);
+        ctx.fillStyle = color;
+        ctx.fillText(text, p.sx, p.sy + offsetY + 1);
+        ctx.restore();
+      }
+
+      function renderParallel(project, u, q) {
+        const offset = 1.9;
+        const R = 1.25;
+
+        const markers = [
+          { th: 40, ph: 185 },
+          { th: 125, ph: 215 },
+          { th: 90, ph: 10 },
+          { th: 140, ph: 315 }
+        ];
+        markers.forEach((m) => {
+          const v = getUnitVector(m.th, m.ph);
+          const a = project(-offset + v.x * R, v.y * R, v.z * R);
+          const b = project(offset + v.x * R, v.y * R, v.z * R);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.25)';
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(a.sx, a.sy);
+          ctx.lineTo(b.sx, b.sy);
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        drawFilledSphere(project, -offset, 0, 0, R, 'rgba(59, 130, 246, 0.28)', 'rgba(37, 99, 235, 0.06)', 'rgba(250, 204, 21, 0.8)');
+        drawWireSphere(project, -offset, 0, 0, R, '#60a5fa', 0.32);
+
+        drawFilledSphere(project, offset, 0, 0, R, 'rgba(244, 63, 94, 0.28)', 'rgba(225, 29, 72, 0.06)', 'rgba(250, 204, 21, 0.8)');
+        drawWireSphere(project, offset, 0, 0, R, '#fb7185', 0.32);
+
+        const b1Pt = { x: -offset + u.x * R, y: u.y * R, z: u.z * R };
+        const b2Pt = { x: offset + u.x * R, y: u.y * R, z: u.z * R };
+        const pA = project(b1Pt.x, b1Pt.y, b1Pt.z);
+        const pB = project(b2Pt.x, b2Pt.y, b2Pt.z);
+
+        ctx.save();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(pA.sx, pA.sy);
+        ctx.quadraticCurveTo((pA.sx + pB.sx) * 0.5, Math.min(pA.sy, pB.sy) - 62, pB.sx, pB.sy);
+        ctx.stroke();
+        ctx.restore();
+
+        drawDot(project, b1Pt.x, b1Pt.y, b1Pt.z, 5.5, '#facc15', '#facc15');
+        drawDot(project, b2Pt.x, b2Pt.y, b2Pt.z, 5.5, '#facc15', '#facc15');
+
+        const rMag = Math.min(1, Math.hypot(q.x1, q.x2, q.x3));
+        const dir = rMag > 1e-4 ? { x: q.x1 / rMag, y: q.x2 / rMag, z: q.x3 / rMag } : u;
+        if (q.x4 >= 0) {
+          drawDot(project, -offset + dir.x * rMag * R, dir.y * rMag * R, dir.z * rMag * R, 7.2, '#ffffff', '#3b82f6');
+        } else {
+          drawDot(project, offset + dir.x * rMag * R, dir.y * rMag * R, dir.z * rMag * R, 7.2, '#ffffff', '#f43f5e');
+        }
+
+        drawLabel(project, -offset, R + 0.3, 0, 'B₁³（青 / x₄ ≥ 0）', '#93c5fd');
+        drawLabel(project, offset, R + 0.3, 0, 'B₂³（赤 / x₄ ≤ 0）', '#fda4af');
+        drawLabel(project, b1Pt.x, b1Pt.y, b1Pt.z, '境界 S² (u)', '#fde047', -14);
+        drawLabel(project, b2Pt.x, b2Pt.y, b2Pt.z, '同一視 (u)', '#fde047', -14);
+      }
+
+      function renderStereo(project, u, q) {
+        const R = 1.45;
+
+        const bgGrad = ctx.createRadialGradient(
+          canvas.width * 0.5,
+          canvas.height * 0.5,
+          R * 45,
+          canvas.width * 0.5,
+          canvas.height * 0.5,
+          Math.max(canvas.width, canvas.height) * 0.65
+        );
+        bgGrad.addColorStop(0, 'rgba(37, 99, 235, 0.14)');
+        bgGrad.addColorStop(0.45, 'rgba(244, 63, 94, 0.14)');
+        bgGrad.addColorStop(1, 'rgba(136, 19, 55, 0.25)');
+        ctx.save();
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        drawWireSphere(project, 0, 0, 0, R * 1.9, '#fb7185', 0.18, 4, 8);
+        drawWireSphere(project, 0, 0, 0, R * 2.65, '#f43f5e', 0.09, 4, 8);
+
+        drawFilledSphere(project, 0, 0, 0, R, 'rgba(59, 130, 246, 0.34)', 'rgba(29, 78, 216, 0.14)', 'rgba(250, 204, 21, 0.95)');
+        drawWireSphere(project, 0, 0, 0, R, '#fde047', 0.45, 6, 12);
+
+        const steps = 180;
+        const ts = [];
+        for (let i = 0; i <= steps; i++) {
+          ts.push((i / steps) * Math.PI * 2);
+        }
+
+        const refined = [ts[0]];
+        for (let i = 0; i < steps; i++) {
+          const t0 = ts[i];
+          const t1 = ts[i + 1];
+          const f0 = evalGreatCircle4D(t0, u).x4;
+          const f1 = evalGreatCircle4D(t1, u).x4;
+          if ((f0 < 0 && f1 > 0) || (f0 > 0 && f1 < 0)) {
+            const root = findBoundaryRoot(t0, t1, u);
+            refined.push(root);
+          }
+          refined.push(t1);
+        }
+
+        const maxClipR = R * 3.2;
+        ctx.save();
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < refined.length - 1; i++) {
+          const ta = refined[i];
+          const tb = refined[i + 1];
+          const tm = 0.5 * (ta + tb);
+          const qm = evalGreatCircle4D(tm, u);
+          const qa = evalGreatCircle4D(ta, u);
+          const qb = evalGreatCircle4D(tb, u);
+
+          const pa3 = stereoMap(qa, R);
+          const pb3 = stereoMap(qb, R);
+          if (Math.hypot(pa3.x, pa3.y, pa3.z) > maxClipR || Math.hypot(pb3.x, pb3.y, pb3.z) > maxClipR) {
+            continue;
+          }
+
+          const pA = project(pa3.x, pa3.y, pa3.z);
+          const pB = project(pb3.x, pb3.y, pb3.z);
+          ctx.strokeStyle = qm.x4 >= 0 ? '#60a5fa' : '#fb7185';
+          ctx.beginPath();
+          ctx.moveTo(pA.sx, pA.sy);
+          ctx.lineTo(pB.sx, pB.sy);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        const boundaryPts = [];
+        for (let i = 0; i < refined.length; i++) {
+          const qi = evalGreatCircle4D(refined[i], u);
+          if (Math.abs(qi.x4) < 1e-4) {
+            const p3 = stereoMap(qi, R);
+            if (!boundaryPts.some((bp) => Math.hypot(bp.x - p3.x, bp.y - p3.y, bp.z - p3.z) < 0.05)) {
+              boundaryPts.push(p3);
+            }
+          }
+        }
+        boundaryPts.forEach((bp) => drawDot(project, bp.x, bp.y, bp.z, 5.5, '#facc15', '#facc15'));
+
+        const cur3 = stereoMap(q, R);
+        if (Math.hypot(cur3.x, cur3.y, cur3.z) <= maxClipR) {
+          drawDot(project, cur3.x, cur3.y, cur3.z, 7.2, '#ffffff', q.x4 >= 0 ? '#3b82f6' : '#f43f5e');
+        }
+
+        drawLabel(project, 0, R + 0.35, 0, '境界 S² (r = 1)', '#fde047');
+        drawLabel(project, 0, -R - 0.38, 0, '内側 B₁³（青）', '#93c5fd', 14);
+        drawLabel(project, 0, R * 1.98, 0, '外側 B₂³（赤〜∞）', '#fda4af', -10);
+      }
+
+      function updateTelemetry(u, q) {
+        phaseHud.textContent = `t = ${state.t.toFixed(2)} rad`;
+        cx1.textContent = q.x1.toFixed(3);
+        cx2.textContent = q.x2.toFixed(3);
+        cx3.textContent = q.x3.toFixed(3);
+        cx4.textContent = q.x4.toFixed(3);
+
+        alphaVal.textContent = `${state.alphaDeg}°`;
+        thetaVal.textContent = `${state.thetaDeg}°`;
+        phiVal.textContent = `${state.phiDeg}°`;
+        boundaryCoord.textContent = `u = (${u.x.toFixed(2)}, ${u.y.toFixed(2)}, ${u.z.toFixed(2)})`;
+
+        if (Math.abs(q.x4) < 0.05) {
+          regionBox.textContent = '現在地: 境界 S²（r = 1 / x₄ = 0）';
+          regionBox.className = 'region-badge region-s2';
+        } else if (q.x4 > 0) {
+          regionBox.textContent = '現在地: B₁³（内側 / x₄ > 0）';
+          regionBox.className = 'region-badge region-b1';
+        } else {
+          regionBox.textContent = '現在地: B₂³（外側〜∞ / x₄ < 0）';
+          regionBox.className = 'region-badge region-b2';
+        }
+      }
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.floor(rect.width));
+        const h = Math.max(1, Math.floor(rect.height));
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w, h };
+      }
+
+      // スライダーと数値入力ボックスの双方向バインド
+      function bindRangeAndNumber(slider, numInput, min, max, isFloat, onUpdate) {
+        const clamp = (v) => Math.max(min, Math.min(max, v));
+
+        slider.addEventListener('input', () => {
+          const val = isFloat ? parseFloat(slider.value) : parseInt(slider.value, 10);
+          numInput.value = isFloat ? val.toFixed(1) : val;
+          onUpdate(val);
+        });
+
+        numInput.addEventListener('input', () => {
+          const raw = isFloat ? parseFloat(numInput.value) : parseInt(numInput.value, 10);
+          if (Number.isNaN(raw)) return;
+          const val = clamp(raw);
+          slider.value = val;
+          onUpdate(val);
+        });
+
+        numInput.addEventListener('blur', () => {
+          const raw = isFloat ? parseFloat(numInput.value) : parseInt(numInput.value, 10);
+          const val = Number.isNaN(raw) ? parseFloat(slider.value) : clamp(raw);
+          slider.value = val;
+          numInput.value = isFloat ? val.toFixed(1) : val;
+          onUpdate(val);
+        });
+      }
+
+      // カメラ操作
+      let activePointerId = null;
+      let dragMode = null;
+      let lastX = 0, lastY = 0;
+      const touches = new Map();
+      let lastPinchDist = null;
+
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      canvas.addEventListener('pointerdown', (e) => {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          const vals = Array.from(touches.values());
+          lastPinchDist = Math.hypot(vals[0].x - vals[1].x, vals[0].y - vals[1].y);
+          dragMode = null;
+          return;
+        }
+        if (activePointerId !== null) return;
+        const isPan = e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey);
+        if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+        activePointerId = e.pointerId;
+        dragMode = isPan ? 'pan' : 'rotate';
+        lastX = e.clientX;
+        lastY = e.clientY;
+        canvas.classList.add('grabbing');
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (touches.has(e.pointerId)) {
+          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        if (touches.size === 2) {
+          const vals = Array.from(touches.values());
+          const dist = Math.hypot(vals[0].x - vals[1].x, vals[0].y - vals[1].y);
+          if (lastPinchDist) {
+            state.zoom = Math.max(0.5, Math.min(2.4, state.zoom * (dist / lastPinchDist)));
+          }
+          lastPinchDist = dist;
+          return;
+        }
+        if (e.pointerId !== activePointerId || !dragMode) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        if (dragMode === 'pan') {
+          state.panX += dx;
+          state.panY += dy;
+        } else {
+          state.rotY += dx * 0.009;
+          state.rotX = Math.max(-1.48, Math.min(1.48, state.rotX + dy * 0.009));
+        }
+      });
+
+      const releasePointer = (e) => {
+        touches.delete(e.pointerId);
+        if (touches.size < 2) lastPinchDist = null;
+        if (e.pointerId === activePointerId) {
+          activePointerId = null;
+          dragMode = null;
+          canvas.classList.remove('grabbing');
+          try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+      };
+
+      canvas.addEventListener('pointerup', releasePointer);
+      canvas.addEventListener('pointercancel', releasePointer);
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.zoom = Math.max(0.5, Math.min(2.4, state.zoom - e.deltaY * 0.0009));
+      }, { passive: false });
+
+      canvas.addEventListener('dblclick', () => {
+        state.rotX = 0.34;
+        state.rotY = -0.45;
+        state.panX = 0;
+        state.panY = 0;
+        state.zoom = 1.0;
+      });
+
+      // UIイベント
+      btnParallel.addEventListener('click', () => {
+        state.mode = 'parallel';
+        btnParallel.classList.add('active');
+        btnStereo.classList.remove('active');
+        btnParallel.setAttribute('aria-selected', 'true');
+        btnStereo.setAttribute('aria-selected', 'false');
+        modeHud.innerHTML = '<strong style="color:#93c5fd;">並列モード：</strong>B₁³（青）と B₂³（赤）の境界 S² 上の同一点を対応線で接続';
+      });
+
+      btnStereo.addEventListener('click', () => {
+        state.mode = 'stereo';
+        btnStereo.classList.add('active');
+        btnParallel.classList.remove('active');
+        btnStereo.setAttribute('aria-selected', 'true');
+        btnParallel.setAttribute('aria-selected', 'false');
+        modeHud.innerHTML = '<strong style="color:#fde047;">立体射影モード：</strong>単位球 S²（黄）の内側 B₁³（青）と外側 B₂³（赤）を x₄ = 0 で分割';
+      });
+
+      btnPlay.addEventListener('click', () => {
+        state.playing = !state.playing;
+        btnPlay.textContent = state.playing ? '一時停止' : '再生';
+      });
+
+      btnResetTraveler.addEventListener('click', () => {
+        state.t = 0;
+      });
+
+      bindRangeAndNumber(speedSlider, speedInput, 0.1, 2.5, true, (val) => {
+        state.speed = val;
+        speedLabel.textContent = `${val.toFixed(1)}×`;
+        speedReadout.textContent = `${(val * 0.8).toFixed(2)} rad/s`;
+      });
+
+      bindRangeAndNumber(alphaSlider, alphaInput, 0, 180, false, (val) => {
+        state.alphaDeg = val;
+      });
+
+      bindRangeAndNumber(thetaSlider, thetaInput, 5, 175, false, (val) => {
+        state.thetaDeg = val;
+      });
+
+      bindRangeAndNumber(phiSlider, phiInput, 0, 360, false, (val) => {
+        state.phiDeg = val;
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      let lastTime = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        if (state.playing) {
+          state.t = (state.t + dt * 0.8 * state.speed) % (Math.PI * 2);
+        }
+
+        const { w, h } = resizeCanvas();
+        ctx.clearRect(0, 0, w, h);
+
+        const project = createProjector(w, h);
+        const u = getUnitVector(state.thetaDeg, state.phiDeg);
+        const q = evalGreatCircle4D(state.t, u);
+
+        if (state.mode === 'parallel') {
+          renderParallel(project, u, q);
+        } else {
+          renderStereo(project, u, q);
+        }
+
+        updateTelemetry(u, q);
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

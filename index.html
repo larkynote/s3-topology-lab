@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S3 Topology Lab — 3次元球面（S³）可視化ツール</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a30;
+      --text: #e6ecff;
+      --muted: #9fb0d9;
+      --border: rgba(159, 176, 217, 0.22);
+      --accent-blue: #60a5fa;
+      --accent-red: #f87171;
+      --accent-gold: #facc15;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(59, 130, 246, 0.16), transparent 45%),
+        radial-gradient(circle at 85% 75%, rgba(239, 68, 68, 0.14), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 900px;
+    }
+
+    header {
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--accent-gold);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      border-radius: 999px;
+      padding: 4px 12px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 4vw, 40px);
+      line-height: 1.2;
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.7;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      color: inherit;
+      text-decoration: none;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .tag {
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .tag.blue { color: var(--accent-blue); }
+    .tag.gold { color: var(--accent-gold); }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 20px;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .cta {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    footer {
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div class="eyebrow">3-SPHERE INTERACTIVE LAB</div>
+      <h1>S3 Topology Lab</h1>
+      <p class="lead">
+        3次元球面（$S^3$）の幾何学的構造をインタラクティブに検証する単一HTMLビューア集です。
+        2つの球体貼り合わせモデルと、ホップファイブレーション（ファイバー・クリフォードトーラス）を切り替えて確認できます。
+      </p>
+    </header>
+
+    <section class="grid" aria-label="可視化ツール一覧">
+      <a class="card" href="./s3_gluing_visualizer.html">
+        <div>
+          <div class="tag blue">MODEL 01 · B³ GLUING</div>
+          <h2>2つの3次元球体の貼り合わせ</h2>
+          <p>
+            並列モードと立体射影モードを切り替え、境界 $S^2$（$r = 1$）をまたぐ大円と旅人の軌跡を検証します。
+          </p>
+        </div>
+        <div class="cta">ビューアを開く →</div>
+      </a>
+
+      <a class="card" href="./hopf_fibration_visualizer.html">
+        <div>
+          <div class="tag gold">MODEL 02 · HOPF FIBRATION</div>
+          <h2>ホップファイブレーション</h2>
+          <p>
+            $S^2$ 上の基点と $\mathbb{R}^3$ 上のファイバー円環、クリフォードトーラス層、絡み合い数（Gauss linking number）を可視化します。
+          </p>
+        </div>
+        <div class="cta">ビューアを開く →</div>
+      </a>
+    </section>
+
+    <footer>
+      <span>GitHub: <code>s3-topology-lab</code></span>
+      <span>Hosted on Cloudflare Pages</span>
+    </footer>
+  </main>
+</body>
+</html>
